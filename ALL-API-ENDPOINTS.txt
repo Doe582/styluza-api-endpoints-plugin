@@ -1,0 +1,2501 @@
+================================================================================
+WOO STOREFRONT API (DEFAULT WOO ENDPOINTS)
+================================================================================
+
+Base URL: http://localhost/styluzawebtx/wp-json/wc/store/v1
+
+Notes:
+- Requires WooCommerce Store API nonce header: X-WC-Store-API-Nonce
+- Sessions/cookies must be sent (use credentials: 'include' in fetch)
+- Guest carts use cookies; logged-in users should send WordPress auth cookies
+
+--------------------------------------------------------------------------------
+1. CART
+--------------------------------------------------------------------------------
+
+GET    /cart
+       Returns current cart contents, totals, coupons, fees, shipping state.
+
+POST   /cart/add-item
+       Body:
+       {
+         "id": 123,                // product or variation ID
+         "quantity": 1,
+         "variation": [
+           {"attribute": "pa_color", "value": "blue"}
+         ]
+       }
+
+POST   /cart/update-item
+       Body:
+       {
+         "key": "a1b2c3d4e5f6",    // cart item key from GET /cart
+         "quantity": 2
+       }
+
+POST   /cart/remove-item
+       Body:
+       {
+         "key": "a1b2c3d4e5f6"
+       }
+
+POST   /cart/apply-coupon
+       Body: { "code": "SAVE10" }
+
+POST   /cart/remove-coupon
+       Body: { "code": "SAVE10" }
+
+Test URLs:
+GET    http://localhost/styluzawebtx/wp-json/wc/store/v1/cart
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/add-item
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/update-item
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/remove-item
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/apply-coupon
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/remove-coupon
+
+--------------------------------------------------------------------------------
+2. CHECKOUT
+--------------------------------------------------------------------------------
+
+POST   /checkout
+       Body:
+       {
+         "billing_address": {...},
+         "shipping_address": {...},
+         "shipping_method": "flat_rate:1",
+         "payment_method": "cod",
+         "extensions": {}
+       }
+
+Response contains order data. Requires cart populated via /cart endpoints.
+
+--------------------------------------------------------------------------------
+3. PRODUCTS & STORE DATA
+--------------------------------------------------------------------------------
+Base URL: http://localhost/styluzawebtx/wp-json/wc/store/v1
+
+GET    /products
+       Query params:
+       - page, per_page (default 1 / 10)
+       - search (matches product title/description)
+       - category, tag, attribute filters (see section 4)
+       - on_sale, featured, stock_status
+       - orderby=price|price-desc|rating|newest etc.
+       Sample curl:
+       curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/products?per_page=12&page=1"
+
+GET    /products/{id}
+       Returns the complete Store API product payload including prices, images,
+       variations, stock, add-to-cart data, links, etc.
+       curl -X GET http://localhost/styluzawebtx/wp-json/wc/store/v1/products/210
+
+GET    /products/{id}/variations
+       Available for variable products; supports page/per_page.
+
+GET    /collections
+       Returns all Store API collections (featured, top-rated, new arrivals, etc.).
+       Each collection describes slug, label, description, default ordering.
+
+GET    /collections/{slug}
+       Query parameters: page, per_page, orderby (same as /products).
+       Returns products scoped to the collection logic (e.g., featured products).
+       Sample curl:
+       curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/collections/featured?per_page=8"
+
+HEADERS:
+- X-WC-Store-API-Nonce: required when calling from same origin with cookies.
+- Authorization: Bearer <token> (optional, maps to logged-in user).
+
+NOTES:
+- All responses include pagination headers (`X-WP-Total`, `X-WP-TotalPages`).
+- Use `?_fields[]=id&_fields[]=name` to limit payload size if needed.
+- Combine with section 4 filters for taxonomy/price filtering.
+
+--------------------------------------------------------------------------------
+4. PRODUCT FILTERS (Store API)
+--------------------------------------------------------------------------------
+
+The Store API products endpoint supports dynamic filtering via query parameters.
+
+Taxonomy Filters:
+All taxonomy filters accept comma-separated term IDs, slugs, or names (case-insensitive).
+The filter will try to match in this order: term ID → slug → name.
+
+Color Filter:
+GET    /products?color=Red,Blue
+GET    /products?color=red,blue
+GET    /products?color=1,2,3
+
+Size Filter:
+GET    /products?size=Small,Medium,Large
+GET    /products?size=small,medium,large
+GET    /products?size=5,6,7
+
+Region Filter:
+GET    /products?region=Rajasthan,Gujarat
+GET    /products?region=rajasthan,gujarat
+GET    /products?region=10,11
+
+Fabric Filter:
+GET    /products?fabric=Silk,Cotton
+GET    /products?fabric=silk,cotton
+GET    /products?fabric=20,21
+
+Stock Status Filter:
+GET    /products?stock_status=instock
+Values: instock, outofstock, onbackorder
+
+On Sale Filter:
+GET    /products?on_sale=true
+Values: true, 1, false, 0
+
+Price Range Filters:
+GET    /products?min_price=1000&max_price=50000
+GET    /products?min_price=0
+GET    /products?max_price=10000
+
+Category Filter:
+GET    /products?category=sarees,lehengas
+GET    /products?category=1,2,3
+
+Combining Multiple Filters:
+GET    /products?color=red&size=M&fabric=silk&min_price=1000&max_price=50000&stock_status=instock&on_sale=true
+
+Taxonomy Naming:
+The plugin automatically detects taxonomy names using:
+1. pa_{name} - WooCommerce product attribute format (e.g., pa_color, pa_size)
+2. product_{name} - Custom taxonomy format (e.g., product_color, product_size)
+3. {name} - Direct name (e.g., color, size)
+
+Sort Options:
+The API response includes sort_options field with available sorting:
+- menu_order - Default sorting (as set in admin)
+- popularity - Sort by popularity
+- rating - Sort by average rating
+- date - Sort by latest (newest first)
+- price - Sort by price: low to high
+- price-desc - Sort by price: high to low
+- featured - Sort by Featured (custom option)
+
+Example Response:
+{
+  "products": [...],
+  "sort_options": [
+    {"value": "menu_order", "label": "Default sorting"},
+    {"value": "popularity", "label": "Sort by popularity"},
+    ...
+  ]
+}
+
+Complete Example:
+GET    /products?color=red,blue&size=M,L&region=rajasthan&fabric=silk,cotton&min_price=1000&max_price=50000&stock_status=instock&on_sale=true&per_page=12&page=1
+
+Notes:
+- All taxonomy filters support both term IDs (numeric) and slugs (text)
+- Multiple values in taxonomy filters are comma-separated
+- Price filters use the product's _price meta field
+- Stock status filter checks the _stock_status meta field
+- On sale filter uses WooCommerce's built-in sale detection
+- All filters are optional and can be used independently or in combination
+- Sort options are automatically included in all product listing responses
+- The featured sort option is a custom addition that filters and sorts featured products
+
+--------------------------------------------------------------------------------
+5. SESSION NOTES
+--------------------------------------------------------------------------------
+- To create logged-in orders via Store API, include WordPress auth cookies or send
+  Authorization: Bearer <token> header (token stored in user meta _api_token).
+- For headless clients without browser cookies, capture the set-cookie header from
+  GET /cart and reuse it for subsequent requests so cart/session persists.
+
+--------------------------------------------------------------------------------
+6. MY ACCOUNT DATA (DEFAULT WORDPRESS + WOO REST)
+--------------------------------------------------------------------------------
+
+
+API Testing Using Token (Bearer Auth)
+✅ 1️⃣ Get Full Account Overview
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account" \
+  -H "Authorization: Bearer <token>"
+
+🧍 2️⃣ Get Account Details
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account/details" \
+  -H "Authorization: Bearer <token>"
+
+📦 3️⃣ Get Orders List
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account/orders" \
+  -H "Authorization: Bearer <token>"
+
+📄 4️⃣ Get Single Order Details
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account/orders/118" \
+  -H "Authorization: Bearer <token>"
+
+
+⬇ 5️⃣ Get Downloads
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account/downloads" \
+  -H "Authorization: Bearer <token>"
+
+📍 6️⃣ Get Address (Billing + Shipping)
+curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/account/address" \
+  -H "Authorization: Bearer <token>"
+
+# Base:
+http://localhost/styluzawebtx/wp-json/restbridge/v1
+
+# Common headers:
+Authorization: Bearer <token>
+Content-Type: application/json (for POST/PUT)
+
+1) Add Address
+POST /account/addresses
+Body:
+{
+  "type": "billing|shipping",
+  "first_name": "",
+  "last_name": "",
+  "company": "",
+  "address_1": "",
+  "address_2": "",
+  "city": "",
+  "state": "",
+  "postcode": "",
+  "country": "",
+  "phone": ""
+}
+
+curl -X PUT \
+"http://localhost/styluzawebtx/wp-json/restbridge/v1/account/address/update" \
+-H "Authorization: Bearer <token>" \
+-H "Content-Type: application/json" \
+-d '{
+  "billing": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "phone": "+91 9876543210",
+    "address_1": "New Street 456",
+    "city": "Surat",
+    "state": "GJ",
+    "postcode": "395003",
+    "country": "IN"
+  },
+  "shipping": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "address_1": "New Street 456",
+    "city": "Surat",
+    "state": "GJ",
+    "postcode": "395003",
+    "country": "IN"
+  }
+}'
+
+POST /account/addresses
+
+{
+  "type": "shipping",
+  "first_name": "Clark",
+  "last_name": "Kent",
+  "address_1": "1000 Sullivan Ln",
+  "address_2": "Metropolis Tower",
+  "city": "Metropolis",
+  "state": "NY",
+  "postcode": "10001",
+  "country": "US",
+  "phone": "+1 5554443322"
+}
+
+
+5) Update Account Details
+PUT /account/update
+Body:
+{
+  "first_name": "",
+  "last_name": "",
+  "email": "",
+  "phone": ""
+}
+
+================================================================================
+Fluent form- COMPLETE GUIDE
+================================================================================
+
+http://localhost/wordpress/wp-json/fluentapi/v1/submit  
+
+
+{
+  "form_id": 4,
+  "fields": {
+    "email": "test22@example.com",
+    "names": "buigiudfd"
+  }
+}
+
+================================================================================
+LOGIN & LOGOUT - COMPLETE GUIDE
+================================================================================
+
+METHOD 1: BEARER TOKEN AUTHENTICATION (Recommended for Headless)
+
+Step 1: Login and Get Token
+POST   /wp-json/restbridge/v1/users/token
+       Body:
+       {
+         "username": "your_username",
+         "password": "your_password"
+       }
+
+       Response:
+       {
+         "token_type": "Bearer",
+         "token": "3f5ab2c8ea7d4c8b90f0a1b2c3d4e5f6...",
+         "user_id": 12,
+         "user_login": "john.doe",
+         "user_email": "john@example.com",
+         "issued_at": "2025-11-17T14:22:31+00:00"
+       }
+
+       cURL Example:
+       curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/users/token" \
+         -H "Content-Type: application/json" \
+         -d '{
+           "username": "your_username",
+           "password": "your_password"
+         }'
+
+Step 2: Use Token for Authenticated Requests
+       Include the token in the Authorization header for all authenticated requests:
+       
+       GET    /wp-json/wp/v2/users/me
+       GET    /wp-json/wc/store/v1/cart
+       GET    /wp-json/wc/v3/orders
+       etc.
+
+       cURL Example:
+       curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+         -H "Authorization: Bearer YOUR_TOKEN_HERE"
+
+Step 3: Logout (Clear Token)
+       For headless apps, logout is handled client-side:
+       1. Delete the token from your app's storage (localStorage, sessionStorage, etc.)
+       2. Optionally, you can call the WordPress logout endpoint to clear server-side session:
+       
+       GET    /wp-login.php?action=logout&_wpnonce=<nonce>
+       
+       Note: To get the nonce, you need to be logged in. For headless, just clear the token
+       client-side and the user will be effectively logged out.
+
+       Alternative: Clear token on server (if you want to invalidate it):
+       You can create a custom logout endpoint, or simply clear the token from user meta
+       on the server. For now, client-side token deletion is sufficient.
+
+METHOD 2: SIMPLE LOGIN (Logs User In + Returns Token)
+
+POST   /wp-json/restbridge/v1/login
+       Body:
+       {
+         "username": "your_username",
+         "password": "your_password",
+         "remember": false  // optional, default: false
+       }
+
+       Response:
+       {
+         "success": true,
+         "message": "User logged in successfully",
+         "token": "3f5ab2c8ea7d4c8b90f0a1b2c3d4e5f6...",
+         "user_id": 12,
+         "email": "john@example.com",
+         "display_name": "John Doe",
+         "username": "john.doe"
+       }
+
+       Important: This endpoint ACTUALLY LOGS THE USER IN by setting WordPress 
+       authentication cookies. The user will be logged in for both:
+       - Cookie-based requests (browser automatically sends cookies)
+       - Token-based requests (use the returned token in Authorization header)
+
+       cURL Example:
+       curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/login" \
+         -H "Content-Type: application/json" \
+         -c cookies.txt \
+         -d '{
+           "username": "your_username",
+           "password": "your_password"
+         }'
+
+       After login, you can use either:
+       - Cookies: Include cookies.txt in subsequent requests (-b cookies.txt)
+       - Token: Use Authorization: Bearer <token> header
+
+LOGOUT ENDPOINT:
+
+POST   /wp-json/restbridge/v1/logout
+       Body: (none required, but user must be logged in)
+
+       Response:
+       {
+         "success": true,
+         "message": "User logged out successfully",
+         "user_id": 12,
+         "email": "john@example.com"
+       }
+
+       This endpoint:
+       - Clears WordPress authentication cookies
+       - Deletes the API token from user meta
+       - Logs the user out completely
+
+       cURL Example:
+       curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/logout" \
+         -H "Content-Type: application/json" \
+         -b cookies.txt \
+         -c cookies.txt
+
+       Note: After logout, cookies will be cleared. For token-based logout, 
+       you can also just delete the token client-side, but calling this endpoint
+       ensures complete server-side cleanup.
+
+METHOD 3: COOKIE AUTHENTICATION (For Browser-Based Apps)
+
+Step 1: Login via WordPress Login Form
+       POST   /wp-login.php
+       Body (form-data):
+       - log: username
+       - pwd: password
+       - wp-submit: Log In
+       - redirect_to: (optional)
+
+       This will set WordPress authentication cookies in the browser.
+
+Step 2: Use Cookies for Authenticated Requests
+       Include cookies automatically (browser does this):
+       
+       JavaScript Example:
+       fetch('/wp-json/wp/v2/users/me', {
+         credentials: 'include'  // Sends cookies automatically
+       })
+
+       cURL Example (with cookies):
+       curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+         -b cookies.txt \
+         -c cookies.txt
+
+Step 3: Logout
+       GET    /wp-login.php?action=logout&_wpnonce=<nonce>
+       
+       This clears WordPress authentication cookies.
+
+COMPLETE LOGIN/LOGOUT FLOW EXAMPLE
+
+METHOD A: Using /login endpoint (Logs user in + Returns token)
+
+# 1. Login (This actually logs the user in and sets cookies)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/login" \
+  -H "Content-Type: application/json" \
+  -c cookies.txt \
+  -d '{
+    "username": "testuser",
+    "password": "testpass123"
+  }'
+
+# Response: Save the "token" value
+# {
+#   "success": true,
+#   "message": "User logged in successfully",
+#   "token": "abc123def456...",
+#   "user_id": 5,
+#   "email": "test@example.com",
+#   "display_name": "Test User",
+#   "username": "testuser"
+# }
+
+# 2. Get Current User Info (using cookies - browser sends automatically)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+  -b cookies.txt
+
+# OR using token
+curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+  -H "Authorization: Bearer abc123def456..."
+
+# 3. Get User Orders (using token)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/v3/orders?customer=5" \
+  -H "Authorization: Bearer abc123def456..."
+
+# OR using cookies
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/v3/orders?customer=5" \
+  -b cookies.txt
+
+# 4. Get Cart (Store API - using cookies)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -b cookies.txt \
+  -H "X-WC-Store-API-Nonce: <nonce>"
+
+# OR using token
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -H "Authorization: Bearer abc123def456..." \
+  -H "X-WC-Store-API-Nonce: <nonce>"
+
+# 5. Logout (Clears cookies and token)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/logout" \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -c cookies.txt
+
+# Response:
+# {
+#   "success": true,
+#   "message": "User logged out successfully",
+#   "user_id": 5,
+#   "email": "test@example.com"
+# }
+
+METHOD B: Using /users/token endpoint (Token only, no cookie login)
+
+# 1. Get Token (Does NOT log user in, just returns token)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/users/token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "testuser",
+    "password": "testpass123"
+  }'
+
+# 2-4. Use token same as Method A (steps 2-4)
+
+# 5. Logout (Client-Side)
+# Simply delete the token from your app's storage
+# No API call needed - token deletion = logout
+
+# OR use the logout endpoint if you have cookies
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/logout" \
+  -H "Content-Type: application/json" \
+  -b cookies.txt
+
+JAVASCRIPT/FETCH EXAMPLES
+
+// Method 1: Login using /login endpoint (Logs user in + Returns token)
+async function login(username, password, remember = false) {
+  const response = await fetch('http://localhost/styluzawebtx/wp-json/restbridge/v1/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include', // Important: Include cookies
+    body: JSON.stringify({ username, password, remember })
+  });
+  
+  const data = await response.json();
+  
+  if (data.success && data.token) {
+    // Store token in localStorage or sessionStorage
+    localStorage.setItem('auth_token', data.token);
+    localStorage.setItem('user_id', data.user_id);
+    localStorage.setItem('user_email', data.email);
+    localStorage.setItem('user_name', data.display_name);
+    // User is now logged in (cookies are set automatically)
+    return data;
+  }
+  
+  throw new Error(data.message || 'Login failed');
+}
+
+// Method 2: Get token only (Does NOT log user in)
+async function getToken(username, password) {
+  const response = await fetch('http://localhost/styluzawebtx/wp-json/restbridge/v1/users/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ username, password })
+  });
+  
+  const data = await response.json();
+  
+  if (data.token) {
+    // Store token in localStorage or sessionStorage
+    localStorage.setItem('auth_token', data.token);
+    localStorage.setItem('user_id', data.user_id);
+    return data;
+  }
+  
+  throw new Error('Token generation failed');
+}
+
+// Make Authenticated Request (using token)
+async function getCurrentUser() {
+  const token = localStorage.getItem('auth_token');
+  
+  const response = await fetch('http://localhost/styluzawebtx/wp-json/wp/v2/users/me', {
+    headers: {
+      'Authorization': `Bearer ${token}`
+    }
+  });
+  
+  return await response.json();
+}
+
+// Make Authenticated Request (using cookies - if logged in via /login)
+async function getCurrentUserWithCookies() {
+  const response = await fetch('http://localhost/styluzawebtx/wp-json/wp/v2/users/me', {
+    credentials: 'include' // Sends cookies automatically
+  });
+  
+  return await response.json();
+}
+
+// Logout (Server-side logout - clears cookies and token)
+async function logout() {
+  try {
+    const response = await fetch('http://localhost/styluzawebtx/wp-json/restbridge/v1/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include' // Send cookies to logout
+    });
+    
+    const data = await response.json();
+    
+    // Clear token from storage
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_id');
+    localStorage.removeItem('user_email');
+    localStorage.removeItem('user_name');
+    
+    return data;
+  } catch (error) {
+    // Even if API call fails, clear local storage
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_id');
+    localStorage.removeItem('user_email');
+    localStorage.removeItem('user_name');
+    throw error;
+  }
+}
+
+// Simple client-side logout (just clears token)
+function logoutClientSide() {
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('user_id');
+  localStorage.removeItem('user_email');
+  localStorage.removeItem('user_name');
+  // User is now logged out (if using token-based auth)
+}
+
+TESTING WITH CURL - COMPLETE EXAMPLES
+
+# Method 1: Login using /login endpoint (Logs user in + Returns token)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/login" \
+  -H "Content-Type: application/json" \
+  -c cookies.txt \
+  -d '{"username": "admin", "password": "admin123"}'
+
+# Response includes token - save it for token-based requests
+# Cookies are saved to cookies.txt for cookie-based requests
+
+# Get Current User (using cookies - after /login)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+  -b cookies.txt
+
+# OR using token
+curl -X GET "http://localhost/styluzawebtx/wp-json/wp/v2/users/me" \
+  -H "Authorization: Bearer TOKEN"
+
+# Get User Orders (using token)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/v3/orders?customer=1" \
+  -H "Authorization: Bearer TOKEN"
+
+# OR using cookies
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/v3/orders?customer=1" \
+  -b cookies.txt
+
+# Get Customer Profile
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/v3/customers/1" \
+  -H "Authorization: Bearer TOKEN"
+
+# Update Customer Profile
+curl -X PUT "http://localhost/styluzawebtx/wp-json/wc/v3/customers/1" \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "John",
+    "last_name": "Doe",
+    "email": "john@example.com"
+  }'
+
+# Get Cart (using cookies)
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -b cookies.txt \
+  -H "X-WC-Store-API-Nonce: <nonce>"
+
+# OR using token
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -H "Authorization: Bearer TOKEN" \
+  -H "X-WC-Store-API-Nonce: <nonce>"
+
+# Logout (Clears cookies and token)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/logout" \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -c cookies.txt
+
+# Method 2: Get token only (Does NOT log user in)
+curl -X POST "http://localhost/styluzawebtx/wp-json/restbridge/v1/users/token" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "admin123"}'
+
+# Use token same as Method 1 (steps above)
+
+NOTES:
+- /wp-json/restbridge/v1/login: Actually logs the user in (sets WordPress cookies) AND returns a token
+- /wp-json/restbridge/v1/users/token: Only returns a token, does NOT log user in
+- /wp-json/restbridge/v1/logout: Logs user out (clears cookies and token)
+- Store the token securely (localStorage, sessionStorage, or secure cookie)
+- Include "Authorization: Bearer <token>" header in all authenticated requests
+- Token is stored in user meta as "_api_token"
+- After /login, you can use either cookies OR token for authenticated requests
+- For logout, use /wp-json/restbridge/v1/logout endpoint OR delete token client-side
+- Token persists until manually deleted or user meta is cleared
+- Use HTTPS in production to protect tokens in transit
+- Call /wp/v2/users/me first to get the authenticated user ID, then reuse it for Woo endpoints.
+- All Woo v3 endpoints support ?_fields=... to limit payload size.
+- Combine responses client-side to build the My Account dashboard (profile card, quick links, stats).
+- Store API session check example:
+curl -X GET \
+  -H "Authorization: Bearer <TOKEN>" \
+  https://<SITE>/wp-json/wc/store/v1/cart
+
+================================================================================
+WP REST BRIDGE PLUGIN - COMPLETE API ENDPOINTS DOCUMENTATION
+================================================================================
+
+Base URL: http://localhost/wooautopublix/wp-json/restbridge/v1
+
+================================================================================
+WORDPRESS CORE API ENDPOINTS
+================================================================================
+
+--------------------------------------------------------------------------------
+1. POSTS API
+--------------------------------------------------------------------------------
+
+GET    /posts
+       Parameters:
+       - per_page (integer, optional): Number of posts per page (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - category (integer, optional): Category ID
+       - orderby (string, optional): Order by field (date, title, etc.)
+       - order (string, optional): ASC or DESC (default: DESC)
+       - status (string, optional): Post status (default: publish)
+
+GET    /posts/{id}
+       Parameters: None
+
+POST   /posts (requires auth)
+       Body Parameters:
+       - title (string, required): Post title
+       - content (string, required): Post content
+       - status (string, optional): Post status (default: draft)
+
+PUT    /posts/{id} (requires auth)
+       Body Parameters:
+       - title (string, optional): Post title
+       - content (string, optional): Post content
+       - status (string, optional): Post status
+
+DELETE /posts/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/posts
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/posts?per_page=10&page=1
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/posts/123
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/posts
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/posts/123
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/posts/123
+
+--------------------------------------------------------------------------------
+2. PAGES API
+--------------------------------------------------------------------------------
+
+GET    /pages
+       Parameters:
+       - per_page (integer, optional): Number of pages per page (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - parent (integer, optional): Parent page ID
+       - orderby (string, optional): Order by field (default: menu_order)
+       - order (string, optional): ASC or DESC (default: ASC)
+       - status (string, optional): Page status (default: publish)
+
+GET    /pages/{id}
+       Parameters: None
+
+POST   /pages (requires auth)
+       Body Parameters:
+       - title (string, required): Page title
+       - content (string, required): Page content
+       - status (string, optional): Page status (default: draft)
+       - parent (integer, optional): Parent page ID
+
+PUT    /pages/{id} (requires auth)
+       Body Parameters:
+       - title (string, optional): Page title
+       - content (string, optional): Page content
+       - status (string, optional): Page status
+       - parent (integer, optional): Parent page ID
+
+DELETE /pages/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/pages
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/pages/123
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/pages
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/pages/123
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/pages/123
+
+--------------------------------------------------------------------------------
+3. COMMENTS API
+--------------------------------------------------------------------------------
+
+GET    /comments
+       Parameters:
+       - per_page (integer, optional): Number of comments (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - post (integer, optional): Post ID
+       - parent (integer, optional): Parent comment ID
+       - status (string, optional): Comment status (default: approve)
+       - orderby (string, optional): Order by field (default: comment_date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /comments/{id}
+       Parameters: None
+
+POST   /comments (public)
+       Body Parameters:
+       - post_id (integer, required): Post ID
+       - author (string, required): Comment author name
+       - author_email (string, required): Author email
+       - content (string, required): Comment content
+       - parent (integer, optional): Parent comment ID
+       - approved (integer, optional): Approved status (0 or 1)
+
+PUT    /comments/{id} (requires auth)
+       Body Parameters:
+       - content (string, optional): Comment content
+       - approved (integer, optional): Approved status (0 or 1)
+
+DELETE /comments/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/comments
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/comments?post=123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/comments/789
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/comments
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/comments/789
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/comments/789
+
+
+--------------------------------------------------------------------------------
+6. USERS API
+--------------------------------------------------------------------------------
+
+GET    /users (requires auth)
+       Parameters:
+       - per_page (integer, optional): Number of users (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - role (string, optional): User role
+       - orderby (string, optional): Order by field (default: registered)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /users/{id} (requires auth)
+       Parameters: None
+
+GET    /users/me (public if logged in)
+       Parameters: None
+
+POST   /users (requires auth)
+       Body Parameters:
+       - username (string, required): Username
+       - email (string, required): User email
+       - password (string, optional): Password (auto-generated if not provided)
+       - role (string, optional): User role (default: subscriber)
+       - display_name (string, optional): Display name
+       - first_name (string, optional): First name
+       - last_name (string, optional): Last name
+
+PUT    /users/{id} (requires auth)
+       Body Parameters:
+       - email (string, optional): User email
+       - password (string, optional): New password
+       - role (string, optional): User role
+       - display_name (string, optional): Display name
+       - first_name (string, optional): First name
+       - last_name (string, optional): Last name
+
+DELETE /users/{id} (requires auth)
+       Parameters:
+       - reassign (integer, optional): User ID to reassign posts to
+
+POST   /login (public)
+       Body Parameters:
+       - username (string, required): Username
+       - password (string, required): Password
+
+POST   /users/token (public)
+       Body Parameters:
+       - username (string, required): Username or email
+       - password (string, required): Password
+       - label (string, optional): (ignored – legacy)
+
+       Response:
+       {
+         "token_type": "Bearer",
+         "token": "3f5ab2c8ea7d4c8b90f0a1b2c3d4e5f6...",
+         "user_id": 12,
+         "user_login": "john.doe",
+         "user_email": "john@example.com",
+         "issued_at": "2025-11-17T14:22:31+00:00"
+       }
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/users
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/users/1
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/users/me
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/users
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/users/1
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/users/1
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/login
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/users/token
+
+--------------------------------------------------------------------------------
+7. MEDIA API
+--------------------------------------------------------------------------------
+
+GET    /media
+       Parameters:
+       - per_page (integer, optional): Number of media items (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - mime_type (string, optional): MIME type filter (e.g., image/jpeg)
+       - author (integer, optional): Author ID
+       - orderby (string, optional): Order by field (default: date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /media/{id}
+       Parameters: None
+
+POST   /media (requires auth, multipart/form-data)
+       Form Parameters:
+       - file (file, required): File to upload
+       - title (string, optional): Media title
+       - description (string, optional): Media description
+
+PUT    /media/{id} (requires auth)
+       Body Parameters:
+       - title (string, optional): Media title
+       - description (string, optional): Media description
+
+DELETE /media/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/media
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/media/234
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/media (multipart/form-data)
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/media/234
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/media/234
+
+--------------------------------------------------------------------------------
+8. TAXONOMIES API
+--------------------------------------------------------------------------------
+
+GET    /taxonomies
+       Parameters:
+       - post_type (string, optional): Filter by post type
+
+GET    /taxonomies/{taxonomy_name}
+       Parameters: None
+
+GET    /taxonomies/{taxonomy_name}/terms
+       Parameters:
+       - hide_empty (boolean, optional): Hide empty terms (default: false)
+       - orderby (string, optional): Order by field (default: name)
+       - order (string, optional): ASC or DESC (default: ASC)
+       - parent (integer, optional): Parent term ID
+       - search (string, optional): Search term
+
+GET    /taxonomies/{taxonomy_name}/terms/{id}
+       Parameters: None
+
+POST   /taxonomies/{taxonomy_name}/terms (requires auth)
+       Body Parameters:
+       - name (string, required): Term name
+       - description (string, optional): Term description
+       - slug (string, optional): Term slug
+       - parent (integer, optional): Parent term ID
+
+PUT    /taxonomies/{taxonomy_name}/terms/{id} (requires auth)
+       Body Parameters:
+       - name (string, optional): Term name
+       - description (string, optional): Term description
+       - slug (string, optional): Term slug
+       - parent (integer, optional): Parent term ID
+
+DELETE /taxonomies/{taxonomy_name}/terms/{id} (requires auth)
+       Parameters: None
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category/terms
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category/terms/1
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category/terms
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category/terms/1
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/taxonomies/category/terms/1
+
+--------------------------------------------------------------------------------
+9. MENUS API
+--------------------------------------------------------------------------------
+
+GET    /menus
+       Parameters: None
+
+GET    /menus/{id}
+       Parameters: None
+
+GET    /menus/locations
+       Parameters: None
+
+GET    /menus/locations/{location}
+       Parameters: None
+
+GET    /menus/pages
+       Parameters: None
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/menus
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/menus/123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/menus/locations
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/menus/locations/primary
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/menus/pages
+
+--------------------------------------------------------------------------------
+10. CUSTOM POST TYPES API (Dynamic)
+--------------------------------------------------------------------------------
+
+GET    /{post_type_name}
+       Parameters:
+       - per_page (integer, optional): Number of items (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - status (string, optional): Post status (default: publish)
+       - orderby (string, optional): Order by field (default: date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /{post_type_name}/{id}
+       Parameters: None
+
+POST   /{post_type_name} (requires auth)
+       Body Parameters:
+       - title (string, required): Post title
+       - content (string, required): Post content
+       - status (string, optional): Post status (default: draft)
+
+PUT    /{post_type_name}/{id} (requires auth)
+       Body Parameters:
+       - title (string, optional): Post title
+       - content (string, optional): Post content
+       - status (string, optional): Post status
+
+DELETE /{post_type_name}/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs (example with custom post type 'event'):
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/event
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/event/123
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/event
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/event/123
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/event/123
+
+================================================================================
+WOOCOMMERCE API ENDPOINTS
+================================================================================
+
+--------------------------------------------------------------------------------
+1. WISHLIST API
+--------------------------------------------------------------------------------
+
+GET    /wishlist
+       Parameters: None
+       Response:
+       - items (array): Product summaries
+       - ids (array): Raw product IDs
+       - count (integer): Number of items
+       - logged_in (boolean)
+
+POST   /wishlist/add
+       Body Parameters:
+       - product_id (integer, required)
+
+POST   /wishlist/remove
+       Body Parameters:
+       - product_id (integer, required)
+
+Notes:
+- Works for guests (session-backed) and logged-in users (user meta)
+- Shares storage with theme wishlist (Styluza child)
+- Base URLs:
+  - GET  http://localhost/styluzawebtx/wp-json/restbridge/v1/wishlist
+  - POST http://localhost/styluzawebtx/wp-json/restbridge/v1/wishlist/add
+  - POST http://localhost/styluzawebtx/wp-json/restbridge/v1/wishlist/remove
+- Examples:
+  - Add to wishlist:
+    ```json
+    {
+      "product_id": 123
+    }
+    ```
+  - Remove from wishlist:
+    ```json
+    {
+      "product_id": 123
+    }
+    ```
+
+--------------------------------------------------------------------------------
+4. PRODUCT FILTERS API
+--------------------------------------------------------------------------------
+
+GET    /product-filters
+       Parameters: None
+       Response:
+       {
+         "categories": [
+           {
+             "id": 1,
+             "name": "Sarees",
+             "slug": "sarees",
+             "count": 150
+           }
+         ],
+         "price_range": {
+           "min": 0,
+           "max": 60000,
+           "currency_symbol": "₹",
+           "currency_code": "INR"
+         },
+         "taxonomies": [
+           {
+             "taxonomy": "pa_color",
+             "label": "Colors",
+             "singular_label": "Color",
+             "hierarchical": false,
+             "terms": [
+               {
+                 "id": 1,
+                 "name": "Red",
+                 "slug": "red",
+                 "count": 45,
+                 "color": "#FF0000"
+               }
+             ]
+           },
+           {
+             "taxonomy": "pa_size",
+             "label": "Sizes",
+             "terms": [...]
+           },
+           {
+             "taxonomy": "fabric",
+             "label": "Fabrics",
+             "terms": [...]
+           },
+           {
+             "taxonomy": "region",
+             "label": "Regions",
+             "terms": [...]
+           }
+         ],
+         "additional_filters": [
+           {
+             "id": "in_stock",
+             "name": "In Stock Only",
+             "slug": "in_stock",
+             "count": 450
+           },
+           {
+             "id": "on_sale",
+             "name": "On Sale",
+             "slug": "on_sale",
+             "count": 67
+           }
+         ]
+       }
+
+Notes:
+- Dynamically detects all product taxonomies (colors, sizes, fabric, region, etc.)
+- Automatically includes color hex values for color-related taxonomies
+- Excludes system taxonomies (product_cat, product_tag, etc.)
+- Categories are handled separately in the "categories" field
+- Price range includes min/max from all products including variations
+
+Test URL:
+GET    http://localhost/styluzawebtx/wp-json/restbridge/v1/product-filters
+
+--------------------------------------------------------------------------------
+2. COUPONS API
+--------------------------------------------------------------------------------
+
+GET    /coupons
+       Parameters:
+       - per_page (integer, optional): Number of coupons (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - status (string, optional): Coupon status (default: publish)
+       - orderby (string, optional): Order by field (default: date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /coupons/{id}
+       Parameters: None
+
+POST   /coupons (requires auth)
+       Body Parameters:
+       - code (string, required): Coupon code
+       - discount_type (string, optional): Discount type (percent, fixed_cart, fixed_product)
+       - amount (float, optional): Discount amount
+       - description (string, optional): Coupon description
+       - individual_use (boolean, optional): Individual use only
+       - usage_limit (integer, optional): Usage limit
+       - usage_limit_per_user (integer, optional): Usage limit per user
+       - expiry_date (string, optional): Expiry date (YYYY-MM-DD)
+       - minimum_amount (float, optional): Minimum order amount
+       - maximum_amount (float, optional): Maximum order amount
+       - free_shipping (boolean, optional): Free shipping
+       - exclude_sale_items (boolean, optional): Exclude sale items
+       - product_ids (array, optional): Product IDs array
+       - excluded_product_ids (array, optional): Excluded product IDs array
+       - product_categories (array, optional): Product category IDs array
+       - excluded_product_categories (array, optional): Excluded category IDs array
+
+PUT    /coupons/{id} (requires auth)
+       Body Parameters: (same as POST, all optional)
+
+DELETE /coupons/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+POST   /coupons/validate
+       Body Parameters:
+       - code (string, required): Coupon code to validate
+
+Default WooCommerce Store API (cart coupons):
+GET    http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/coupons
+POST   http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/coupons
+        Body: { "code": "SAVE10" }
+DELETE http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/coupons/{code}
+
+Notes:
+- Requires Store API session cookies + `X-WC-Store-API-Nonce`
+- Use `credentials: 'include'` (fetch) or `-b/-c` (cURL) so the coupon applies to the current cart
+
+Example Request Body (POST /coupons):
+{
+  "code": "SAVE10",
+  "discount_type": "percent",
+  "amount": 10,
+  "description": "10% off",
+  "usage_limit": 100,
+  "expiry_date": "2024-12-31",
+  "minimum_amount": 50
+}
+
+--------------------------------------------------------------------------------
+3. CUSTOMERS API
+--------------------------------------------------------------------------------
+
+
+{
+    "email": "customer@example.com",
+    "username": "john_doe",
+    "password": "securepassword",
+    "first_name": "John",
+    "last_name": "Doe",
+    "billing_email": "billing@example.com",
+    "billing_phone": "+1234567890",
+    "billing_address_1": "123 Main St",
+    "billing_city": "New York",
+    "billing_country": "US"
+}
+
+
+
+GET    /customers (requires auth)
+       Parameters:
+       - per_page (integer, optional): Number of customers (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - search (string, optional): Search term
+       - role (string, optional): User role (default: customer)
+       - orderby (string, optional): Order by field (default: registered)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /customers/{id} (requires auth)
+       Parameters: None
+
+POST   /customers (public - for registration)
+       Body Parameters:
+       - email (string, required): Customer email
+       - username (string, optional): Username
+       - password (string, optional): Password
+       - first_name (string, optional): First name
+       - last_name (string, optional): Last name
+       - billing_first_name (string, optional): Billing first name
+       - billing_last_name (string, optional): Billing last name
+       - billing_company (string, optional): Billing company
+       - billing_address_1 (string, optional): Billing address line 1
+       - billing_address_2 (string, optional): Billing address line 2
+       - billing_city (string, optional): Billing city
+       - billing_state (string, optional): Billing state
+       - billing_postcode (string, optional): Billing postcode
+       - billing_country (string, optional): Billing country
+       - billing_email (string, optional): Billing email
+       - billing_phone (string, optional): Billing phone
+       - shipping_first_name (string, optional): Shipping first name
+       - shipping_last_name (string, optional): Shipping last name
+       - shipping_company (string, optional): Shipping company
+       - shipping_address_1 (string, optional): Shipping address line 1
+       - shipping_address_2 (string, optional): Shipping address line 2
+       - shipping_city (string, optional): Shipping city
+       - shipping_state (string, optional): Shipping state
+       - shipping_postcode (string, optional): Shipping postcode
+       - shipping_country (string, optional): Shipping country
+
+PUT    /customers/{id} (requires auth)
+       Body Parameters: (same as POST, all optional)
+
+DELETE /customers/{id} (requires auth)
+       Parameters:
+       - reassign (integer, optional): User ID to reassign orders to
+
+GET    /customers/{id}/orders (requires auth)
+       Parameters:
+       - per_page (integer, optional): Number of orders (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - status (string, optional): Order status
+       - orderby (string, optional): Order by field (default: date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+POST   /customers/register (public - dedicated registration)
+       Body Parameters:
+       - email (string, required): Customer email (must be valid and unique)
+       - password (string, required): Password (minimum 6 characters)
+       - username (string, optional): Username (auto-generated if not provided)
+       - first_name (string, optional): First name
+       - last_name (string, optional): Last name
+       
+       Response:
+       {
+         "message": "Customer registered successfully",
+         "user_id": 5,
+         "email": "newcustomer@example.com",
+         "username": "newcustomer",
+         "first_name": "John",
+         "last_name": "Smith"
+       }
+       
+       Error responses:
+       - missing_email: Email is required
+       - missing_password: Password is required
+       - invalid_email: Please provide a valid email address
+       - email_exists: This email is already registered
+       - username_exists: This username is already taken
+       - weak_password: Password must be at least 6 characters long
+       - registration_failed: Registration failed with error message
+
+Test URLs:
+GET    http://localhost/wordpress/wp-json/restbridge/v1/customers
+GET    http://localhost/wordpress/wp-json/restbridge/v1/customers/123
+POST   http://localhost/wordpress/wp-json/restbridge/v1/customers
+POST   http://localhost/wordpress/wp-json/restbridge/v1/customers/register
+PUT    http://localhost/wordpress/wp-json/restbridge/v1/customers/123
+DELETE http://localhost/wordpress/wp-json/restbridge/v1/customers/123
+GET    http://localhost/wordpress/wp-json/restbridge/v1/customers/123/orders
+
+--------------------------------------------------------------------------------
+4. ORDERS API
+--------------------------------------------------------------------------------
+
+GET    /orders (requires auth)
+       Parameters:
+       - per_page (integer, optional): Number of orders (default: 10)
+       - page (integer, optional): Page number (default: 1)
+       - status (string, optional): Order status
+       - customer (integer, optional): Customer ID
+       - date_after (string, optional): Filter orders after date (YYYY-MM-DD)
+       - date_before (string, optional): Filter orders before date (YYYY-MM-DD)
+       - orderby (string, optional): Order by field (default: date)
+       - order (string, optional): ASC or DESC (default: DESC)
+
+GET    /orders/{id} (requires auth)
+       Parameters: None
+
+POST   /orders (requires auth)
+       Body Parameters:
+       - customer_id (integer, optional): Customer ID
+       - line_items (array, required): Array of line items
+         Each item:
+         - product_id (integer, required): Product ID
+         - quantity (integer, required): Quantity
+         - variation_id (integer, optional): Variation ID
+       - billing (object, optional): Billing address
+         - first_name, last_name, company, address_1, address_2, city, state, postcode, country, email, phone
+       - shipping (object, optional): Shipping address
+         - first_name, last_name, company, address_1, address_2, city, state, postcode, country
+       - payment_method (string, optional): Payment method
+       - payment_method_title (string, optional): Payment method title
+       - shipping_method (string, optional): Shipping method
+       - shipping_total (float, optional): Shipping total
+       - status (string, optional): Order status
+       - coupon_code (string, optional): Coupon code to apply
+       - customer_note (string, optional): Customer note
+
+PUT    /orders/{id} (requires auth)
+       Body Parameters: (same as POST, all optional)
+
+PUT    /orders/{id}/status (requires auth)
+       Body Parameters:
+       - status (string, required): New order status
+
+DELETE /orders/{id} (requires auth)
+       Parameters:
+       - force (boolean, optional): Force delete (default: false)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/orders
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/orders?status=completed&customer=123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/orders/123
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/orders
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/orders/123
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/orders/123/status
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/orders/123
+
+Example Request Body (POST /orders):
+{
+  "customer_id": 123,
+  "line_items": [
+    {
+      "product_id": 456,
+      "quantity": 2
+    }
+  ],
+  "billing": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "email": "john@example.com",
+    "phone": "123-456-7890",
+    "address_1": "123 Main St",
+    "city": "New York",
+    "state": "NY",
+    "postcode": "10001",
+    "country": "US"
+  },
+  "status": "processing",
+  "payment_method": "bacs"
+}
+
+--------------------------------------------------------------------------------
+5. REPORTS API
+--------------------------------------------------------------------------------
+
+GET    /reports/sales (requires auth)
+       Parameters:
+       - start_date (string, optional): Start date (YYYY-MM-DD, default: 30 days ago)
+       - end_date (string, optional): End date (YYYY-MM-DD, default: today)
+
+GET    /reports/top-sellers (requires auth)
+       Parameters:
+       - limit (integer, optional): Number of top sellers (default: 10)
+       - start_date (string, optional): Start date (YYYY-MM-DD)
+       - end_date (string, optional): End date (YYYY-MM-DD)
+
+GET    /reports/orders/totals (requires auth)
+       Parameters: None
+
+GET    /reports/products/totals (requires auth)
+       Parameters: None
+
+GET    /reports/customers/totals (requires auth)
+       Parameters: None
+
+GET    /reports/coupons/totals (requires auth)
+       Parameters: None
+
+GET    /reports/reviews/totals (requires auth)
+       Parameters:
+       - post_type (string, optional): Post type (default: product)
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/sales
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/sales?start_date=2024-01-01&end_date=2024-12-31
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/top-sellers?limit=20
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/orders/totals
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/products/totals
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/customers/totals
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/coupons/totals
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/reports/reviews/totals
+
+--------------------------------------------------------------------------------
+6. SETTINGS API
+--------------------------------------------------------------------------------
+
+GET    /settings (requires auth)
+       Parameters: None
+
+GET    /settings/{group} (requires auth)
+       Parameters: None
+       Groups: general, products, shipping, tax, checkout, account, email, advanced
+
+PUT    /settings/{group} (requires auth)
+       Body Parameters: Varies by group
+       Example for general:
+       - currency (string, optional)
+       - enable_coupons (string, optional): "yes" or "no"
+       - store_city (string, optional)
+       - etc.
+
+GET    /settings/{group}/{key} (requires auth)
+       Parameters: None
+
+PUT    /settings/{group}/{key} (requires auth)
+       Body Parameters:
+       - value (mixed, required): Setting value
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/settings
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/settings/general
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/settings/general
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/settings/general/currency
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/settings/general/currency
+
+Example Request Body (PUT /settings/general):
+{
+  "currency": "USD",
+  "enable_coupons": "yes",
+  "store_city": "New York"
+}
+
+--------------------------------------------------------------------------------
+7. SHIPPING ZONES API
+--------------------------------------------------------------------------------
+
+GET    /shipping/zones (requires auth)
+       Parameters: None
+       Description: Get all shipping zones including "Rest of the World" zone
+       Response: Returns array of zones with id, name, order, locations, methods, method_count
+
+GET    /shipping/zones/{id} (requires auth)
+       Parameters: None
+       Description: Get a specific shipping zone by ID
+       Response: Returns zone object with id, name, order, locations, methods, method_count
+
+POST   /shipping/zones (requires auth)
+       Body Parameters:
+       - zone_name (string, required): Zone name (e.g., "US Shipping", "Europe Zone")
+       - zone_order (integer, optional): Zone display order (default: 0)
+       - locations (array, optional): Zone locations
+         Each location object:
+         - code (string, required): Location code
+         - type (string, required): Location type
+           Types: "country", "state", "postcode", "continent"
+         Examples:
+           - Country: {"code": "US", "type": "country"}
+           - State: {"code": "US:CA", "type": "state"} or {"code": "CA:BC", "type": "state"}
+           - Postcode: {"code": "90210...90215", "type": "postcode"}
+           - Continent: {"code": "EU", "type": "continent"}
+       Description: Create a new shipping zone
+       Response: Returns created zone object with status 201
+
+PUT    /shipping/zones/{id} (requires auth)
+       Body Parameters: (all optional, only include fields to update)
+       - zone_name (string, optional): Update zone name
+       - zone_order (integer, optional): Update zone order
+       - locations (array, optional): Update zone locations (replaces all existing)
+         Same format as POST locations
+       Description: Update an existing shipping zone
+       Response: Returns updated zone object
+
+DELETE /shipping/zones/{id} (requires auth)
+       Parameters: None
+       Description: Delete a shipping zone
+       Response: Returns {"deleted": true, "id": zone_id}
+
+GET    /shipping/zones/{zone_id}/methods (requires auth)
+       Parameters: None
+       Description: Get all shipping methods in a specific zone
+       Response: Returns object with zone_id, methods array, and total count
+
+POST   /shipping/zones/{zone_id}/methods (requires auth)
+       Body Parameters:
+       - method_id (string, required): Shipping method ID
+         Available methods: "flat_rate", "free_shipping", "local_pickup", "international_delivery"
+       - settings (object, optional): Method instance settings
+         For flat_rate:
+           - title (string, optional): Method title (e.g., "Standard Shipping")
+           - cost (string, optional): Shipping cost (e.g., "10.00")
+           - tax_status (string, optional): "taxable" or "none"
+           - class_cost (string, optional): Cost per shipping class
+           - no_class_cost (string, optional): Cost when no shipping class
+           - type (string, optional): "class" or "order"
+         For free_shipping:
+           - title (string, optional): Method title
+           - requires (string, optional): "coupon", "min_amount", "either", ""
+           - min_amount (string, optional): Minimum order amount (e.g., "100.00")
+         For local_pickup:
+           - title (string, optional): Method title
+           - tax_status (string, optional): "taxable" or "none"
+           - cost (string, optional): Pickup cost (usually "0.00")
+       Description: Add a shipping method to a zone
+       Response: Returns success, instance_id, and method object with status 201
+
+GET    /shipping/zones/{zone_id}/methods/{instance_id} (requires auth)
+       Parameters: None
+       Description: Get a specific shipping method instance in a zone
+       Response: Returns method object with instance_id, method_id, method_title, title, enabled, settings
+
+PUT    /shipping/zones/{zone_id}/methods/{instance_id} (requires auth)
+       Body Parameters: (all optional, only include fields to update)
+       - enabled (boolean, optional): Enable/disable method (true/false)
+       - title (string, optional): Update method title (top-level, not in settings)
+       - settings (object, optional): Update method instance settings
+         Same settings as POST /methods (flat_rate, free_shipping, local_pickup)
+         Examples:
+           Flat Rate: {"enabled": true, "settings": {"cost": "15.00", "title": "Express", "tax_status": "taxable"}}
+           Free Shipping: {"enabled": true, "settings": {"min_amount": "150.00", "requires": "min_amount"}}
+           Local Pickup: {"enabled": false, "title": "Store Pickup"}
+       Description: Update a shipping method instance in a zone
+       Response: Returns success and updated method object
+
+DELETE /shipping/zones/{zone_id}/methods/{instance_id} (requires auth)
+       Parameters: None
+       Description: Remove a shipping method from a zone
+       Response: Returns {"deleted": true, "instance_id": instance_id}
+
+GET    /shipping/methods (requires auth)
+       Parameters: None
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1/methods
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1/methods
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1/methods/2
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1/methods/2
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/zones/1/methods/2
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods
+
+Example Request Bodies:
+
+POST /shipping/zones:
+{
+  "zone_name": "US Shipping",
+  "zone_order": 1,
+  "locations": [
+    {
+      "code": "US",
+      "type": "country"
+    },
+    {
+      "code": "CA",
+      "type": "country"
+    },
+    {
+      "code": "US:CA",
+      "type": "state"
+    },
+    {
+      "code": "90210...90215",
+      "type": "postcode"
+    },
+    {
+      "code": "EU",
+      "type": "continent"
+    }
+  ]
+}
+
+PUT /shipping/zones/{id}:
+{
+  "zone_name": "Updated Zone Name",
+  "zone_order": 2,
+  "locations": [
+    {
+      "code": "US",
+      "type": "country"
+    }
+  ]
+}
+
+POST /shipping/zones/{zone_id}/methods (Flat Rate):
+{
+  "method_id": "flat_rate",
+  "settings": {
+    "title": "Standard Shipping",
+    "cost": "10.00",
+    "tax_status": "taxable",
+    "type": "class"
+  }
+}
+
+POST /shipping/zones/{zone_id}/methods (Free Shipping):
+{
+  "method_id": "free_shipping",
+  "settings": {
+    "title": "Free Shipping",
+    "requires": "min_amount",
+    "min_amount": "100.00"
+  }
+}
+
+POST /shipping/zones/{zone_id}/methods (Local Pickup):
+{
+  "method_id": "local_pickup",
+  "settings": {
+    "title": "Local Pickup",
+    "tax_status": "taxable",
+    "cost": "0.00"
+  }
+}
+
+PUT /shipping/zones/{zone_id}/methods/{instance_id} (Update Flat Rate):
+{
+  "enabled": true,
+  "title": "Express Shipping",
+  "settings": {
+    "cost": "25.00",
+    "tax_status": "taxable",
+    "title": "Express Shipping"
+  }
+}
+
+PUT /shipping/zones/{zone_id}/methods/{instance_id} (Update Free Shipping):
+{
+  "enabled": true,
+  "settings": {
+    "min_amount": "150.00",
+    "requires": "min_amount"
+  }
+}
+
+PUT /shipping/zones/{zone_id}/methods/{instance_id} (Disable Method):
+{
+  "enabled": false
+}
+
+--------------------------------------------------------------------------------
+8. SHIPPING METHODS API
+--------------------------------------------------------------------------------
+
+GET    /shipping/methods (requires auth)
+       Parameters: None
+       Note: This endpoint lists all available shipping method types (flat_rate, free_shipping, etc.)
+
+GET    /shipping/methods/{id} (requires auth)
+       Parameters: None
+       Note: Get details of a specific shipping method type by ID
+
+PUT    /shipping/methods/{id} (requires auth)
+       Body Parameters:
+       - enabled (boolean, optional): Enable/disable the shipping method globally
+       - settings (object, optional): Global settings for the shipping method
+
+GET    /shipping/methods/{id}/instances (requires auth)
+       Parameters: None
+       Note: Get all instances of a shipping method across all zones
+
+GET    /shipping/methods/{id}/settings (requires auth)
+       Parameters: None
+       Note: Get global settings for a shipping method
+
+PUT    /shipping/methods/{id}/settings (requires auth)
+       Body Parameters:
+       - settings (object, required): Settings key-value pairs
+
+GET    /shipping/methods/instances (requires auth)
+       Parameters:
+       - method_id (string, optional): Filter by method ID
+
+GET    /shipping/methods/instances/{instance_id} (requires auth)
+       Parameters: None
+       Note: Get a specific shipping method instance by instance ID
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/flat_rate
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/flat_rate
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/flat_rate/instances
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/flat_rate/settings
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/flat_rates/settings
+GET    http://localhost/wooautopublix/wp-json/restbricustomersdge/v1/shipping/methods/instances
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/instances?method_id=flat_rate
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/shipping/methods/instances/123
+
+Example Request Body (PUT /shipping/methods/{id}):
+{
+  "enabled": true,
+  "settings": {
+    "title": "Flat Rate Shipping",
+    "cost": "5.00"
+  }
+}
+
+Example Request Body (PUT /shipping/methods/{id}/settings):
+{
+  "settings": {
+    "title": "Standard Shipping",
+    "cost": "10.00",
+    "tax_status": "taxable"
+  }
+}
+
+--------------------------------------------------------------------------------
+10. TAXES API
+--------------------------------------------------------------------------------
+
+GET    /taxes (requires auth)
+       Parameters:
+       - country (string, optional): Filter by country code (e.g., "US")
+       - state (string, optional): Filter by state code (e.g., "CA")
+       - class (string, optional): Filter by tax class
+
+GET    /taxes/{id} (requires auth)
+       Parameters: None
+
+POST   /taxes (requires auth)
+       Body Parameters:
+       - country (string, required): Country code (e.g., "US")
+       - state (string, optional): State code (e.g., "CA")
+       - rate (string, required): Tax rate (e.g., "10.00" for 10%)
+       - name (string, optional): Tax rate name
+       - priority (integer, optional): Priority (default: 1)
+       - compound (integer, optional): Compound tax (0 or 1, default: 0)
+       - shipping (integer, optional): Apply to shipping (0 or 1, default: 1)
+       - order (integer, optional): Display order (default: 0)
+       - class (string, optional): Tax class slug (default: "standard")
+
+PUT    /taxes/{id} (requires auth)
+       Body Parameters: (same as POST, all optional)
+
+DELETE /taxes/{id} (requires auth)
+       Parameters: None
+
+GET    /taxes/classes (requires auth)
+       Parameters: None
+
+POST   /taxes/classes (requires auth)
+       Body Parameters:
+       - name (string, required): Tax class name
+
+DELETE /taxes/classes/{slug} (requires auth)
+       Parameters: None
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxes
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxes?country=US&state=CA
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/123
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/taxes
+PUT    http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/123
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/classes
+POST   http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/classes
+DELETE http://localhost/wooautopublix/wp-json/restbridge/v1/taxes/classes/reduced-rate
+
+Example Request Body (POST /taxes):
+{
+  "country": "US",
+  "state": "CA",
+  "rate": "7.5",
+  "name": "California Sales Tax",
+  "priority": 1,
+  "compound": 0,
+  "shipping": 1,
+  "order": 0,
+  "class": "standard"
+}
+
+Example Request Body (POST /taxes/classes):
+{
+  "name": "Reduced Rate"
+}
+
+--------------------------------------------------------------------------------
+HTML SNIPPET API
+--------------------------------------------------------------------------------
+
+GET    /html
+       Query Parameters:
+       - page_id (integer, optional): If provided, loads the published page content
+         and returns `<h1>` heading + sanitized `<p>` content.
+       - title (string, optional): Custom heading (fallback when page_id is missing)
+       - body (string, optional): Custom paragraph text (fallback)
+
+Sample Responses:
+1. Using page_id  
+```
+GET /wp-json/restbridge/v1/html?page_id=82
+{
+  "page_id": 82,
+  "title": "Let's Get In Touch",
+  "body": "Plain text …",
+  "html": "<h1>Let's Get In Touch</h1><p>…</p>"
+}
+```
+
+2. Using manual title/body  
+```
+GET /wp-json/restbridge/v1/html?title=Test&body=Demo
+{
+  "title": "Test",
+  "body": "Demo",
+  "html": "<h1>Test</h1><p>Demo</p>"
+}
+```
+
+================================================================================
+QUICK REFERENCE - ALL ENDPOINTS
+================================================================================
+
+WORDPRESS CORE:
+GET    /posts
+GET    /posts/{id}
+POST   /posts
+PUT    /posts/{id}
+DELETE /posts/{id}
+
+GET    /pages
+GET    /pages/{id}
+POST   /pages
+PUT    /pages/{id}
+DELETE /pages/{id}
+
+GET    /comments
+GET    /comments/{id}
+POST   /comments
+PUT    /comments/{id}
+DELETE /comments/{id}
+
+GET    /categories
+GET    /categories/{id}
+POST   /categories
+PUT    /categories/{id}
+DELETE /categories/{id}
+
+GET    /tags
+GET    /tags/{id}
+POST   /tags
+PUT    /tags/{id}
+DELETE /tags/{id}
+
+GET    /users
+GET    /users/{id}
+GET    /users/me
+POST   /users
+PUT    /users/{id}
+DELETE /users/{id}
+POST   /login
+POST   /logout
+POST   /users/token
+
+GET    /media
+GET    /media/{id}
+POST   /media
+PUT    /media/{id}
+DELETE /media/{id}
+
+GET    /taxonomies
+GET    /taxonomies/{taxonomy}
+GET    /taxonomies/{taxonomy}/terms
+GET    /taxonomies/{taxonomy}/terms/{id}
+POST   /taxonomies/{taxonomy}/terms
+PUT    /taxonomies/{taxonomy}/terms/{id}
+DELETE /taxonomies/{taxonomy}/terms/{id}
+
+GET    /menus
+GET    /menus/{id}
+GET    /menus/locations
+GET    /menus/locations/{location}
+GET    /menus/pages
+
+GET    /{post_type_name} (dynamic - for all custom post types)
+
+HEADER & FOOTER:
+GET    /header
+GET    /header/{id}
+GET    /headers
+GET    /footer
+GET    /footer/{id}
+GET    /footers
+
+WOOCOMMERCE:
+GET    /coupons
+GET    /coupons/{id}
+POST   /coupons
+PUT    /coupons/{id}
+DELETE /coupons/{id}
+POST   /coupons/validate
+
+GET    /customers
+GET    /customers/{id}
+POST   /customers
+PUT    /customers/{id}
+DELETE /customers/{id}
+GET    /customers/{id}/orders
+
+GET    /orders
+GET    /orders/{id}
+POST   /orders
+PUT    /orders/{id}
+PUT    /orders/{id}/status
+DELETE /orders/{id}
+
+GET    /reports/sales
+GET    /reports/top-sellers
+GET    /reports/orders/totals
+GET    /reports/products/totals
+GET    /reports/customers/totals
+GET    /reports/coupons/totals
+GET    /reports/reviews/totals
+
+GET    /settings
+GET    /settings/{group}
+PUT    /settings/{group}
+GET    /settings/{group}/{key}
+PUT    /settings/{group}/{key}
+
+GET    /shipping/zones
+GET    /shipping/zones/{id}
+POST   /shipping/zones
+PUT    /shipping/zones/{id}
+DELETE /shipping/zones/{id}
+GET    /shipping/zones/{zone_id}/methods
+POST   /shipping/zones/{zone_id}/methods
+GET    /shipping/zones/{zone_id}/methods/{instance_id}
+PUT    /shipping/zones/{zone_id}/methods/{instance_id}
+DELETE /shipping/zones/{zone_id}/methods/{instance_id}
+GET    /shipping/methods (deprecated - use /shipping/methods endpoint from Shipping Methods API)
+
+GET    /shipping/methods
+GET    /shipping/methods/{id}
+PUT    /shipping/methods/{id}
+GET    /shipping/methods/{id}/instances
+GET    /shipping/methods/{id}/settings
+PUT    /shipping/methods/{id}/settings
+GET    /shipping/methods/instances
+GET    /shipping/methods/instances/{instance_id}
+
+GET    /taxes
+GET    /taxes/{id}
+POST   /taxes
+PUT    /taxes/{id}
+DELETE /taxes/{id}
+GET    /taxes/classes
+POST   /taxes/classes
+DELETE /taxes/classes/{slug}
+
+================================================================================
+ELEMENTOR API ENDPOINTS
+================================================================================
+
+
+--------------------------------------------------------------------------------
+UNIVERSAL PAGE CONTENT API (Auto-detect Elementor or Gutenberg)
+--------------------------------------------------------------------------------
+
+GET    /pages/content/{id}
+       Get page content - automatically detects Elementor or Gutenberg
+       Parameters: None
+       
+       Response: 
+       - If Elementor: Returns Elementor structure (sections/columns/widgets)
+       - If Gutenberg: Returns Gutenberg structure (blocks)
+       - Includes "editor" field indicating which editor was used
+
+GET    /pages/content/slug/{slug}
+       Get page content by slug - automatically detects Elementor or Gutenberg
+       Parameters: None
+       
+       Response: Same as /pages/content/{id}
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/pages/content/123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/pages/content/slug/my-page
+
+--------------------------------------------------------------------------------
+HEADER API ENDPOINTS
+--------------------------------------------------------------------------------
+
+GET    /header
+       Get active header (Elementor Theme Builder, Gutenberg template part, or theme header)
+       Parameters: None
+       
+       Response:
+       {
+         "type": "elementor|gutenberg|theme",
+         "template_id": 123,
+         "template_title": "Header Template Name",
+         "page": { ... },
+         "sections": [ ... ] or "blocks": [ ... ] or "menus": { ... },
+         "total_sections": 2 or "total_blocks": 5
+       }
+       
+       - For Elementor: Returns parsed Elementor structure (sections/columns/widgets)
+       - For Gutenberg: Returns parsed Gutenberg blocks
+       - For Theme: Returns menus and widget areas
+
+GET    /header/{id}
+       Get header by template ID
+       Parameters: None
+       
+       Response: Same structure as /header, but for specific template ID
+
+GET    /headers
+       Get all available headers
+       Parameters: None
+       
+       Response:
+       {
+         "headers": [
+           {
+             "id": 123,
+             "title": "Header Template",
+             "slug": "header-template",
+             "type": "elementor|gutenberg",
+             "status": "publish",
+             "modified": "2024-01-01 12:00:00"
+           }
+         ],
+         "total": 1
+       }
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/header
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/header/123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/headers
+
+--------------------------------------------------------------------------------
+FOOTER API ENDPOINTS
+--------------------------------------------------------------------------------
+
+GET    /footer
+       Get active footer (Elementor Theme Builder, Gutenberg template part, or theme footer)
+       Parameters: None
+       
+       Response:
+       {
+         "type": "elementor|gutenberg|theme",
+         "template_id": 123,
+         "template_title": "Footer Template Name",
+         "page": { ... },
+         "sections": [ ... ] or "blocks": [ ... ] or "widgets": { ... },
+         "total_sections": 2 or "total_blocks": 5
+       }
+       
+       - For Elementor: Returns parsed Elementor structure (sections/columns/widgets)
+       - For Gutenberg: Returns parsed Gutenberg blocks
+       - For Theme: Returns widget areas and copyright text
+
+GET    /footer/{id}
+       Get footer by template ID
+       Parameters: None
+       
+       Response: Same structure as /footer, but for specific template ID
+
+GET    /footers
+       Get all available footers
+       Parameters: None
+       
+       Response:
+       {
+         "footers": [
+           {
+             "id": 123,
+             "title": "Footer Template",
+             "slug": "footer-template",
+             "type": "elementor|gutenberg",
+             "status": "publish",
+             "modified": "2024-01-01 12:00:00"
+           }
+         ],
+         "total": 1
+       }
+
+Test URLs:
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/footer
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/footer/123
+GET    http://localhost/wooautopublix/wp-json/restbridge/v1/footers
+
+================================================================================
+AUTHENTICATION GUIDE
+================================================================================
+
+WordPress REST API supports several authentication methods:
+
+1. APPLICATION PASSWORDS (Recommended for API Clients)
+   - Built into WordPress 5.6+
+   - Enable in wp-config.php: define('WP_APPLICATION_PASSWORDS', true);
+   - Create at: WordPress Admin → Users → Your Profile → Application Passwords
+   - Usage: Basic Auth with username:application_password
+   
+   cURL Example:
+   curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/users" \
+     -u "your_username:generated_password"
+   
+   JavaScript Example:
+   fetch('/wp-json/restbridge/v1/users', {
+     headers: {
+       'Authorization': 'Basic ' + btoa('username:application_password')
+     }
+   })
+
+2. COOKIE AUTHENTICATION (For Logged-In Browser Users)
+   - Works automatically if making requests from same browser where logged in
+   - Use credentials: 'include' in fetch
+   clear_cart
+   JavaScript Example:
+   fetch('/wp-json/restbridge/v1/users', {
+     credentials: 'include'
+   })
+
+3. BEARER TOKEN (Custom Implementation)
+   - Get token: POST /wp-json/restbridge/v1/users/token
+   - Body: {"username": "...", "password": "..."}
+   - Use: Authorization: Bearer <token>
+   
+   Example:
+   curl -X GET "http://localhost/styluzawebtx/wp-json/restbridge/v1/users" \
+     -H "Authorization: Bearer your_token_here"
+
+Permission Requirements:
+- Posts: edit_posts capability
+- Pages: edit_pages capability
+- Comments: moderate_comments capability
+- Categories/Tags: manage_categories capability
+- Users: list_users capability
+- Media: upload_files capability
+- Products: manage_woocommerce capability
+
+Security Best Practices:
+1. Use Application Passwords instead of account passwords
+2. Use HTTPS in production to encrypt credentials
+3. Rotate Application Passwords regularly
+4. Use least privilege - only grant necessary permissions
+5. Store credentials securely - never commit to version control
+6. Use environment variables for credentials in production
+
+================================================================================
+WOOCOMMERCE STORE API - SIMPLE GUIDE
+================================================================================
+
+How It Works:
+
+Guest Users (Non-Logged-In):
+- No authentication needed
+- Cookies handled automatically - WooCommerce creates woocommerce_session_* cookie
+- Session stored in database - wp_woocommerce_sessions table
+- Just send cookies - Use credentials: 'include' in fetch
+
+Logged-In Users:
+- WordPress cookies - Standard WordPress authentication cookies
+- Persistent cart - Automatically saved in user meta
+- No Bearer token needed - Just use WordPress login cookies
+
+Quick Examples:
+
+Get Cart:
+fetch('/wp-json/wc/store/v1/cart', {
+  credentials: 'include' // CRITICAL: Must send cookies
+})
+
+Add to Cart (Simple Product):
+fetch('/wp-json/wc/store/v1/cart/add-item', {
+  method: 'POST',
+  credentials: 'include',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-WC-Store-API-Nonce': nonce
+  },
+  body: JSON.stringify({
+    id: 123,
+    quantity: 1
+  })
+})
+
+Add to Cart (Variable Product):
+fetch('/wp-json/wc/store/v1/cart/add-item', {
+  method: 'POST',
+  credentials: 'include',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-WC-Store-API-Nonce': nonce
+  },
+  body: JSON.stringify({
+    id: 123,
+    quantity: 1,
+    variation: [
+      { attribute: 'pa_color', value: 'blue' },
+      { attribute: 'pa_size', value: 'medium' }
+    ]
+  })
+})
+
+Getting the Nonce:
+- From PHP: $nonce = wp_create_nonce('wc_store_api');
+- From JavaScript: const nonce = window.wcStoreApiNonce;
+- Extract from cart response (if available)
+
+Important Points:
+1. Always send cookies - Use credentials: 'include' in fetch
+2. Nonce required - Get from WordPress
+3. No custom code needed - WooCommerce handles everything automatically
+4. Guest users - Just use cookies, no authentication
+5. Logged-in users - Use WordPress login cookies, no Bearer token needed
+
+Session Management:
+
+Guest Users:
+- Session stored in wp_woocommerce_sessions table
+- Cookie: woocommerce_session_<hash>
+- Automatically created on first request
+- Persists via cookie
+
+Logged-In Users:
+- WordPress auth cookie: wordpress_logged_in_<hash>
+- WooCommerce session cookie: woocommerce_session_<hash>
+- Persistent cart in user meta: _woocommerce_persistent_cart_{blog_id}
+- Automatically synced
+
+Testing with cURL:
+
+Guest User:
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -H "X-WC-Store-API-Nonce: <nonce>" \
+  -c cookies.txt
+
+curl -X POST "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart/add-item" \
+  -H "Content-Type: application/json" \
+  -H "X-WC-Store-API-Nonce: <nonce>" \
+  -b cookies.txt \
+  -c cookies.txt \
+  -d '{"id": 123, "quantity": 1}'
+
+Logged-In User:
+curl -X GET "http://localhost/styluzawebtx/wp-json/wc/store/v1/cart" \
+  -H "X-WC-Store-API-Nonce: <nonce>" \
+  -b "wordpress_logged_in_<hash>=<value>; woocommerce_session_<hash>=<value>"
+
+================================================================================
+NOTES
+================================================================================
+
+1. All endpoints use namespace: restbridge/v1
+2. Replace "localhost/wooautopublix" with your actual domain
+3. Most POST/PUT/DELETE endpoints require authentication
+4. GET endpoints are generally public (except users, orders, reports, settings)
+5. Query parameters are passed as URL parameters (e.g., ?per_page=10&page=2)
+6. POST/PUT request bodies should be JSON with Content-Type: application/json
+7. Cart endpoints use WooCommerce session cookies (no auth required)
+8. All dates should be in YYYY-MM-DD format
+9. All prices/amounts should be numeric or string format (e.g., "10.00")
+10. For file uploads (media), use multipart/form-data
+
+================================================================================
+UNIFIED SEARCH API
+================================================================================
+
+Base URL: http://localhost/wordpress/wp-json/restbridge/v1
+
+------------------------------------------------------------------------
+GET /search
+------------------------------------------------------------------------
+
+Unified search endpoint for entire site. Searches across posts, pages, 
+products, and custom content types.
+
+Query Parameters:
+  s             (string, required)   - Search query
+  per_page      (integer, default 20) - Number of results per page
+  page          (integer, default 1)  - Page number
+
+Response Format:
+{
+  "query": "test",
+  "results": [
+    {
+      "id": 365,
+      "title": "Exchange Policy",
+      "excerpt": "...",
+      "content": "...",
+      "type": "page|post|product",
+      "date": "2025-11-20 08:24:23",
+      "modified": "2025-11-20 12:24:28",
+      "permalink": "http://localhost/wordpress/exchange-policy/",
+      "featured_image": "...",
+      "categories": [...],
+      "tags": [...],
+      "price": "99.99",              // products only
+      "rating": 4.5,                  // products only
+      "stock": 50                     // products only
+    }
+  ],
+  "total": 3,
+  "pages": 1,
+  "current_page": 1,
+  "per_page": 20
+}
+
+Examples:
+
+Search for "test":
+GET http://localhost/wordpress/wp-json/restbridge/v1/search?s=test
+
+GET http://localhost/wordpress/wp-json/restbridge/v1/search/post?s=keyword
+
+GET http://localhost/wordpress/wp-json/restbridge/v1/search/product?s=shirt
+
+Search for "blog" with 10 results per page:
+GET http://localhost/wordpress/wp-json/restbridge/v1/search?s=blog&per_page=10
+
+Search for "shirt" on page 2:
+GET http://localhost/wordpress/wp-json/restbridge/v1/search?s=shirt&page=2
+
+
+------------------------------------------------------------------------
+GET /comment blog
+------------------------------------------------------------------------
+
+
+GET http://localhost/wordpress/wp-json/wp/v2/comments
+
+
+
+http://localhost/wordpress/wp-json/wp/v2/comments
+
+{
+  "post": 1,
+  "author_name": "John Doe",
+  "author_email": "john@example.com",
+  "content": "This is my comment!"
+}
+================================================================================
+END OF DOCUMENTATION
+================================================================================
+
